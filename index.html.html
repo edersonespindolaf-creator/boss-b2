@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lineage 2M - Boss Timer Cloud</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card-border: #334155;
+    --text: #f8fafc;
+    --text-muted: #94a3b8;
+    --primary: #3b82f6;
+    --primary-hover: #2563eb;
+    --danger: #ef4444;
+    --warning: #f59e0b;
+    --success: #10b981;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body { background: var(--bg); color: var(--text); padding: 16px; max-width: 1400px; margin: 0 auto; }
+  
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--card-border); margin-bottom: 20px;
+  }
+  .title-group h1 { font-size: 1.5rem; display: flex; align-items: center; gap: 10px; }
+  .badge-cloud {
+    font-size: 0.75rem; padding: 4px 10px; border-radius: 999px; font-weight: 600;
+    background: rgba(16, 185, 129, 0.15); color: var(--success); border: 1px solid var(--success);
+  }
+  .badge-cloud.error { background: rgba(239, 68, 68, 0.15); color: var(--danger); border-color: var(--danger); }
+  .badge-cloud.syncing { background: rgba(245, 158, 11, 0.15); color: var(--warning); border-color: var(--warning); }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  input[type="text"], select {
+    background: var(--card); border: 1px solid var(--card-border); color: var(--text);
+    padding: 8px 12px; border-radius: 8px; font-size: 0.9rem; outline: none;
+  }
+  input[type="text"]:focus, select:focus { border-color: var(--primary); }
+  
+  .btn {
+    padding: 8px 14px; border-radius: 8px; border: none; font-weight: 600; cursor: pointer;
+    font-size: 0.85rem; transition: 0.2s; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn-primary { background: var(--primary); color: white; }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-outline { background: transparent; border: 1px solid var(--card-border); color: var(--text); }
+  .btn-outline:hover { background: var(--card); }
+
+  .stats-bar {
+    display: flex; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; font-size: 0.85rem; color: var(--text-muted);
+  }
+  .stat-item span { font-weight: 700; color: var(--text); }
+
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--card-border); border-radius: 12px;
+    padding: 14px; display: flex; flex-direction: column; gap: 10px; transition: 0.2s;
+  }
+  .card.alive { border-color: var(--success); box-shadow: 0 0 12px rgba(16, 185, 129, 0.2); }
+  .card.soon { border-color: var(--warning); box-shadow: 0 0 12px rgba(245, 158, 11, 0.2); }
+
+  .card-header { display: flex; justify-content: space-between; align-items: flex-start; }
+  .boss-name { font-size: 1.1rem; font-weight: 700; }
+  .region-tag {
+    font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px;
+    padding: 2px 8px; border-radius: 6px; background: #0f172a; color: var(--text-muted);
+  }
+
+  .respawn-info {
+    display: flex; justify-content: space-between; align-items: center; font-size: 0.82rem; color: var(--text-muted);
+  }
+  .edit-cd { cursor: pointer; color: var(--primary); text-decoration: underline; background: none; border: none; font-size: 0.82rem; }
+
+  .timer-box {
+    background: #0f172a; border-radius: 8px; padding: 10px; text-align: center;
+  }
+  .countdown { font-size: 1.4rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .card.alive .countdown { color: var(--success); }
+  .card.soon .countdown { color: var(--warning); }
+  .next-time { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+
+  .actions { display: flex; gap: 8px; margin-top: auto; }
+  .btn-kill {
+    flex: 1; background: var(--danger); color: white; justify-content: center; padding: 9px;
+  }
+  .btn-kill:hover { background: #dc2626; }
+  .time-input {
+    background: #0f172a; border: 1px solid var(--card-border); color: var(--text);
+    border-radius: 8px; padding: 6px 8px; font-size: 0.85rem; width: 95px;
+  }
+  .btn-clear {
+    background: transparent; border: 1px solid var(--card-border); color: var(--text-muted);
+    padding: 6px 10px; border-radius: 8px; cursor: pointer;
+  }
+  .btn-clear:hover { color: var(--danger); border-color: var(--danger); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-group">
+    <h1>⚔️ Lineage 2M Boss Timer <span id="cloudStatus" class="badge-cloud syncing">Conectando...</span></h1>
+  </div>
+  <div class="controls">
+    <input type="text" id="searchInput" placeholder="Buscar boss..." oninput="render()">
+    <select id="regionFilter" onchange="render()">
+      <option value="ALL">Todos os Territórios</option>
+      <option value="Gludio">Gludio</option>
+      <option value="Dion">Dion</option>
+      <option value="Giran">Giran</option>
+      <option value="Oren">Oren</option>
+      <option value="Aden">Aden</option>
+      <option value="Innadril">Innadril</option>
+      <option value="Goddard">Goddard</option>
+    </select>
+    <select id="sortFilter" onchange="render()">
+      <option value="TIME">Ordenar: Próximo a Nascer</option>
+      <option value="REGION">Ordenar: Território</option>
+      <option value="NAME">Ordenar: Nome (A-Z)</option>
+    </select>
+    <button class="btn btn-outline" onclick="toggleSound()" id="soundBtn">🔔 Som: ON</button>
+    <button class="btn btn-outline" onclick="forceSync()">🔄 Sincronizar</button>
+  </div>
+</header>
+
+<div class="stats-bar">
+  <div class="stat-item">Total de Bosses: <span id="totalCount">52</span></div>
+  <div class="stat-item">Em Cooldown: <span id="activeCount">0</span></div>
+  <div class="stat-item">Vivos / Checar: <span id="aliveCount">0</span></div>
+  <div class="stat-item" style="margin-left:auto;">Última atualização: <span id="lastSyncTime">--:--:--</span></div>
+</div>
+
+<div class="grid" id="bossGrid"></div>
+
+<script>
+const FIREBASE_URL = "https://l2m-boss-6a556-default-rtdb.firebaseio.com/bosses.json";
+
+const DEFAULT_BOSSES = [
+  { id: "felis", name: "Felis", region: "Gludio", cd: 120 },
+  { id: "basila", name: "Basila", region: "Gludio", cd: 150 },
+  { id: "chertuba", name: "Chertuba", region: "Gludio", cd: 180 },
+  { id: "tromba", name: "Tromba", region: "Gludio", cd: 270 },
+  { id: "kelsus", name: "Kelsus", region: "Gludio", cd: 360 },
+  { id: "queen_ant", name: "Queen Ant", region: "Gludio", cd: 360 },
+  { id: "savan", name: "Savan", region: "Gludio", cd: 720 },
+
+  { id: "enkura", name: "Enkura", region: "Dion", cd: 210 },
+  { id: "valefar", name: "Valefar", region: "Dion", cd: 210 },
+  { id: "stonegeist", name: "Stonegeist", region: "Dion", cd: 240 },
+  { id: "timitris", name: "Timitris", region: "Dion", cd: 300 },
+  { id: "gahareth", name: "Gahareth", region: "Dion", cd: 360 },
+  { id: "sarka", name: "Sarka", region: "Dion", cd: 420 },
+  { id: "talakin", name: "Talakin", region: "Dion", cd: 420 },
+  { id: "pan_draeed", name: "Pan Dra'eed", region: "Dion", cd: 480 },
+  { id: "contaminated_cruma", name: "Contaminated Cruma", region: "Dion", cd: 480 },
+  { id: "mutated_cruma", name: "Mutated Cruma", region: "Dion", cd: 480 },
+  { id: "katan", name: "Katan", region: "Dion", cd: 600 },
+  { id: "core_susceptor", name: "Core Susceptor", region: "Dion", cd: 720 },
+
+  { id: "pan_narod", name: "Pan Narod", region: "Giran", cd: 180 },
+  { id: "matura", name: "Matura", region: "Giran", cd: 240 },
+  { id: "breka", name: "Breka", region: "Giran", cd: 240 },
+  { id: "behemoth", name: "Behemoth", region: "Giran", cd: 360 },
+  { id: "medusa", name: "Medusa", region: "Giran", cd: 420 },
+  { id: "black_lily", name: "Black Lily", region: "Giran", cd: 480 },
+  { id: "dragon_beast", name: "Dragon Beast", region: "Giran", cd: 720 },
+
+  { id: "talkin", name: "Talkin", region: "Oren", cd: 300 },
+  { id: "selu", name: "Selu", region: "Oren", cd: 450 },
+  { id: "balbo", name: "Balbo", region: "Oren", cd: 480 },
+  { id: "timiniel", name: "Timiniel", region: "Oren", cd: 480 },
+  { id: "repiro", name: "Repiro", region: "Oren", cd: 480 },
+  { id: "coroon", name: "Coroon", region: "Oren", cd: 600 },
+  { id: "samuel", name: "Samuel", region: "Oren", cd: 720 },
+  { id: "orfen", name: "Orfen", region: "Oren", cd: 1440 },
+
+  { id: "hisilrome", name: "Hisilrome", region: "Aden", cd: 360 },
+  { id: "mirror_of_oblivion", name: "Mirror of Oblivion", region: "Aden", cd: 360 },
+  { id: "landor", name: "Landor", region: "Aden", cd: 480 },
+  { id: "flynt", name: "Flynt", region: "Aden", cd: 480 },
+  { id: "cabrio", name: "Cabrio", region: "Aden", cd: 600 },
+  { id: "andras", name: "Andras", region: "Aden", cd: 720 },
+  { id: "thanatos", name: "Thanatos", region: "Aden", cd: 720 },
+  { id: "phoenix", name: "Pheonix", region: "Aden", cd: 720 },
+  { id: "glaki", name: "Glaki", region: "Aden", cd: 960 },
+  { id: "haff", name: "Haff", region: "Aden", cd: 960 },
+  { id: "olkuth", name: "Olkuth", region: "Aden", cd: 1440 },
+  { id: "rahha", name: "Rahha", region: "Aden", cd: 1440 },
+
+  { id: "naiad", name: "Naiad", region: "Innadril", cd: 480 },
+  { id: "valak", name: "Valak", region: "Innadril", cd: 720 },
+  { id: "modeus", name: "Modeus", region: "Innadril", cd: 960 },
+  { id: "cyrax", name: "Cyrax", region: "Innadril", cd: 1440 },
+
+  { id: "baron", name: "Baron", region: "Goddard", cd: 720 },
+  { id: "hecaton", name: "Hecaton", region: "Goddard", cd: 1440 }
+];
+
+let cloudData = {};
+let soundEnabled = true;
+let alertedBosses = new Set();
+
+function formatDuration(mins) {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m`;
+}
+
+function formatCountdown(ms) {
+  if (ms <= 0) return "VIVO / CHECAR";
+  const totalSec = Math.floor(ms / 1000);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function playBeep() {
+  if (!soundEnabled) return;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.35);
+  } catch (e) {}
+}
+
+function toggleSound() {
+  soundEnabled = !soundEnabled;
+  document.getElementById('soundBtn').textContent = soundEnabled ? "🔔 Som: ON" : "🔕 Som: OFF";
+}
+
+function setStatus(type, text) {
+  const el = document.getElementById('cloudStatus');
+  el.className = 'badge-cloud ' + type;
+  el.textContent = text;
+}
+
+async function fetchCloud() {
+  try {
+    const res = await fetch(FIREBASE_URL);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    cloudData = (data && typeof data === 'object') ? data : {};
+    setStatus('', 'Online na Nuvem');
+    document.getElementById('lastSyncTime').textContent = new Date().toLocaleTimeString('pt-BR');
+    render();
+  } catch (err) {
+    setStatus('error', 'Erro de Conexão (Verifique Rules)');
+    render();
+  }
+}
+
+async function updateBossCloud(id, payload) {
+  setStatus('syncing', 'Salvando...');
+  cloudData[id] = { ...(cloudData[id] || {}), ...payload };
+  render();
+  try {
+    const url = `https://l2m-boss-6a556-default-rtdb.firebaseio.com/bosses/${id}.json`;
+    const res = await fetch(url, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    setStatus('', 'Online na Nuvem');
+    document.getElementById('lastSyncTime').textContent = new Date().toLocaleTimeString('pt-BR');
+  } catch (err) {
+    setStatus('error', 'Falha ao Salvar');
+  }
+}
+
+function killNow(id) {
+  alertedBosses.delete(id);
+  updateBossCloud(id, { killedAt: Date.now() });
+}
+
+function setManualTime(id, timeStr) {
+  if (!timeStr) return;
+  const [hh, mm] = timeStr.split(':').map(Number);
+  const now = new Date();
+  const killDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
+  if (killDate.getTime() > now.getTime()) {
+    killDate.setDate(killDate.getDate() - 1);
+  }
+  alertedBosses.delete(id);
+  updateBossCloud(id, { killedAt: killDate.getTime() });
+}
+
+function clearBoss(id) {
+  alertedBosses.delete(id);
+  updateBossCloud(id, { killedAt: null });
+}
+
+function editCooldown(id, currentCd) {
+  const input = prompt("Digite o novo tempo de respawn em MINUTOS (ex: 180 para 3h):", currentCd);
+  if (input === null) return;
+  const parsed = parseInt(input, 10);
+  if (!isNaN(parsed) && parsed > 0) {
+    updateBossCloud(id, { cd: parsed });
+  }
+}
+
+function forceSync() {
+  setStatus('syncing', 'Sincronizando...');
+  fetchCloud();
+}
+
+function getBossList() {
+  return DEFAULT_BOSSES.map(b => {
+    const saved = cloudData[b.id] || {};
+    const cd = saved.cd || b.cd;
+    const killedAt = saved.killedAt || null;
+    const nextSpawn = killedAt ? killedAt + cd * 60000 : null;
+    const remaining = nextSpawn ? nextSpawn - Date.now() : null;
+    return { ...b, cd, killedAt, nextSpawn, remaining };
+  });
+}
+
+function render() {
+  const search = document.getElementById('searchInput').value.toLowerCase();
+  const region = document.getElementById('regionFilter').value;
+  const sort = document.getElementById('sortFilter').value;
+
+  let list = getBossList();
+
+  let activeCount = 0;
+  let aliveCount = 0;
+
+  list.forEach(b => {
+    if (b.killedAt) {
+      if (b.remaining <= 0) {
+        aliveCount++;
+        if (!alertedBosses.has(b.id)) {
+          alertedBosses.add(b.id);
+          playBeep();
+        }
+      } else {
+        activeCount++;
+      }
+    }
+  });
+
+  document.getElementById('totalCount').textContent = list.length;
+  document.getElementById('activeCount').textContent = activeCount;
+  document.getElementById('aliveCount').textContent = aliveCount;
+
+  list = list.filter(b => {
+    const matchName = b.name.toLowerCase().includes(search);
+    const matchRegion = region === 'ALL' || b.region === region;
+    return matchName && matchRegion;
+  });
+
+  if (sort === 'TIME') {
+    list.sort((a, b) => {
+      if (a.nextSpawn && !b.nextSpawn) return -1;
+      if (!a.nextSpawn && b.nextSpawn) return 1;
+      if (a.nextSpawn && b.nextSpawn) return a.nextSpawn - b.nextSpawn;
+      return a.name.localeCompare(b.name);
+    });
+  } else if (sort === 'NAME') {
+    list.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  const grid = document.getElementById('bossGrid');
+  grid.innerHTML = list.map(b => {
+    let statusClass = '';
+    let countdownText = 'Aguardando registro';
+    let nextTimeText = 'Sem horário marcado';
+    let timeVal = '';
+
+    if (b.killedAt) {
+      const kDate = new Date(b.killedAt);
+      timeVal = `${String(kDate.getHours()).padStart(2,'0')}:${String(kDate.getMinutes()).padStart(2,'0')}`;
+      const nDate = new Date(b.nextSpawn);
+      const nStr = nDate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+      if (b.remaining <= 0) {
+        statusClass = 'alive';
+        countdownText = 'VIVO / CHECAR';
+        nextTimeText = `Nasceu às ${nStr}`;
+      } else {
+        if (b.remaining <= 15 * 60000) statusClass = 'soon';
+        countdownText = formatCountdown(b.remaining);
+        nextTimeText = `Nasce às ${nStr} (Morreu ${timeVal})`;
+      }
+    }
+
+    return `
+      <div class="card ${statusClass}">
+        <div class="card-header">
+          <div class="boss-name">${b.name}</div>
+          <span class="region-tag">${b.region}</span>
+        </div>
+        <div class="respawn-info">
+          <span>Respawn: <strong>${formatDuration(b.cd)}</strong></span>
+          <button class="edit-cd" onclick="editCooldown('${b.id}', ${b.cd})">✎ Editar tempo</button>
+        </div>
+        <div class="timer-box">
+          <div class="countdown">${countdownText}</div>
+          <div class="next-time">${nextTimeText}</div>
+        </div>
+        <div class="actions">
+          <button class="btn btn-kill" onclick="killNow('${b.id}')">💀 Morreu Agora</button>
+          <input type="time" class="time-input" value="${timeVal}" title="Hora exata da morte" onchange="setManualTime('${b.id}', this.value)">
+          ${b.killedAt ? `<button class="btn-clear" title="Limpar horário" onclick="clearBoss('${b.id}')">✕</button>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+render();
+fetchCloud();
+setInterval(render, 1000);
+setInterval(fetchCloud, 4000);
+</script>
+</body>
+</html>
